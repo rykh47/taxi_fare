@@ -49,6 +49,9 @@ with col2:
     dropoff_longitude = st.number_input("Dropoff longitude", value=-73.8803331, format="%.6f")
     ratecode_id = st.selectbox("RatecodeID", options=[1, 2, 3, 4, 5, 6], index=0)
 
+# Add VendorID input (usually 1 or 2 for NYC taxi data)
+vendor_id = st.selectbox("VendorID", options=[1, 2], index=0)
+
 payment_type = st.selectbox("Payment type", options=[0, 1, 2, 3, 4, 5], index=1)
 store_and_fwd_flag = st.selectbox("Store and forward flag", options=["N", "Y"], index=0)
 extra = st.number_input("Extra", value=0.5, step=0.5)
@@ -63,13 +66,14 @@ predict_btn = st.button("Predict Fare")
 if not MODEL_PATH.exists():
     st.warning("Trained model not found. Please run training first: `python train.py`.")
 else:
-    model = joblib.load("C:\Users\eldho\Documents\guvi\repos\taxi_fare\artifacts\best_model.pkl")
+    model = joblib.load("C:/Users/eldho/Documents/guvi/repos/taxi_fare/artifacts/best_model.pkl")
 
     if predict_btn:
         # Build a one-row DataFrame matching expected raw schema
         raw = pd.DataFrame(
             [
                 {
+                    "VendorID": vendor_id,  # <-- Add this line
                     "tpep_pickup_datetime": pd.to_datetime(pickup_datetime, utc=True),
                     "tpep_dropoff_datetime": pd.to_datetime(dropoff_datetime, utc=True),
                     "pickup_latitude": pickup_latitude,
@@ -96,4 +100,4 @@ else:
         st.success(f"Estimated Total Fare: ${pred:.2f}")
 
 st.markdown("---")
-st.caption("Model must be trained and saved to artifacts/best_model.pkl before use.") 
+st.caption("Model must be trained and saved to artifacts/best_model.pkl before use.")

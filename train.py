@@ -7,6 +7,9 @@ import pandas as pd
 from sklearn.model_selection import train_test_split, RandomizedSearchCV
 from sklearn.pipeline import Pipeline
 from tqdm import tqdm  
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.feature_selection import chi2
+from sklearn.preprocessing import LabelEncoder
 
 from src.data import load_dataset
 from src.features import engineer_features
@@ -38,6 +41,31 @@ def main(args):
         if col in df_fe.columns
     ]
     df_fe = remove_outliers_iqr(df_fe, outlier_cols, iqr_multiplier=3.0)
+
+    # --- Feature Selection: Correlation Analysis ---
+    numeric_cols = df_fe.select_dtypes(include=[np.number]).columns.tolist()
+    if "total_amount" in numeric_cols:
+        numeric_cols.remove("total_amount")
+    corr = df_fe[numeric_cols + ["total_amount"]].corr()
+    print("\nCorrelation with target (total_amount):")
+    print(corr["total_amount"].sort_values(ascending=False))
+
+    # --- Feature Selection: Chi-Square Test for Categorical Variables ---
+    categorical_cols = df_fe.select_dtypes(include=["object", "category"]).columns.tolist()
+    chi2_results = {}
+    for col in categorical_cols:
+        # Encode categorical variable
+        le = LabelEncoder()
+        X_cat = le.fit_transform(df_fe[col].astype(str))
+        # Chi2 expects non-negative features and target
+        try:
+            chi2_stat, p = chi2(X_cat.reshape(-1, 1), df_fe["total_amount"].astype(int))
+            chi2_results[col] = {"chi2_stat": chi2_stat[0], "p_value": p[0]}
+        except Exception as e:
+            chi2_results[col] = {"error": str(e)}
+    print("\nChi-Square test results for categorical features:")
+    for col, res in chi2_results.items():
+        print(f"{col}: {res}")
 
     # Select features (drop target and obviously leakage columns if any)
     feature_df = df_fe.drop(columns=["total_amount"], errors="ignore")
@@ -79,6 +107,14 @@ def main(args):
             best_rmse = rmse
             best_name = name
             best_pipeline = pipe
+
+    # Example: Feature importance using Random Forest
+    rf = RandomForestRegressor(random_state=42)
+    rf.fit(X_train, y_train)
+    importances = pd.Series(rf.feature_importances_, index=X_train.columns)
+    top_features = importances.sort_values(ascending=False).head(10).index.tolist()
+    X_train_selected = X_train[top_features]
+    X_test_selected = X_test[top_features]
 
     # Optional hyperparameter tuning on best candidate if enabled
     if args.tune and best_name in get_models().keys():
